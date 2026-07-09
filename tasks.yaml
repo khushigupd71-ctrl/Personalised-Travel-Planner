@@ -1,0 +1,462 @@
+---
+parse_travel_preferences:
+  description: |-
+    Given the following form inputs from the user, parse, validate, and normalize all travel preferences into a structured JSON object.
+
+    Form inputs:
+    - Origin Location: {origin_location}
+    - Budget: {budget}
+    - Currency: {currency}
+    - Travel Dates: {travel_dates}
+    - Trip Duration: {trip_duration}
+    - Travelers: {travelers}
+    - Children Ages: {children_ages}
+    - Destination Preference: {destination_preference}
+    - Interests: {interests}
+    - Adventure Level: {adventure_level}
+    - Luxury Level: {luxury_level}
+    - Hotel Preference: {hotel_preference}
+    - Transport Preference: {transport_preference}
+    - Restrictions: {restrictions}
+    - Additional Preferences: {additional_preferences}
+
+    Normalize dates into ISO format where possible. Standardize currency codes (e.g., "dollars" → "USD"). Parse traveler types from {travelers} and parse children's ages from {children_ages} into an array (e.g., "8 and 10" → [8, 10]). If no children are traveling, set children count to 0 and ages to an empty array. Convert interests and restrictions into arrays. If any critical field (budget, travel dates, or duration) appears invalid or missing, add a descriptive message to the "flags" array.
+  expected_output: "Maintain the full structured JSON internally for downstream agents.
+    Do NOT display the raw JSON to the user.\n\nInstead, present the parsed traveler
+    profile to the user as a clean, easy-to-read **summary card** using the following
+    markdown format:\n\n---\n## \U0001F9F3 Your Travel Profile — Confirmed\n\n| Field
+    | Details |\n|---|---|\n| \U0001F4CD Origin | [origin_location] |\n| \U0001F5D3️
+    Travel Dates | [start] → [end] ([month]) |\n| ⏱️ Duration | [trip_duration] |\n|
+    \U0001F464 Travelers | [adults] adult(s), [children count] child(ren) [ages if
+    any] |\n| \U0001F4B0 Budget | [amount] [currency] |\n| \U0001F30D Destination
+    Preference | [destination_preference] |\n| \U0001F3AF Interests | [interests as
+    comma-separated list] |\n| \U0001F3D5️ Adventure Level | [adventure_level] |\n|
+    \U0001F48E Luxury Level | [luxury_level] |\n| \U0001F3E8 Hotel Preference | [hotel_preference]
+    |\n| ✈️ Transport Preference | [transport_preference] |\n| \U0001F6AB Restrictions
+    | [restrictions as comma-separated list, or \"None\"] |\n| \U0001F4DD Additional
+    Preferences | [additional_preferences, or \"None\"] |\n\n> ⚠️ **Flags:** [list
+    any flags here, or \"No issues detected.\"]\n\n---\n\nKeep it concise, scannable,
+    and confirmation-friendly. The traveler should be able to verify all details at
+    a glance.\n\nInternal JSON structure (not shown to user):\n{\n  \"origin_location\":
+    \"...\",\n  \"budget\": { \"amount\": null, \"currency\": \"...\" },\n  \"travel_dates\":
+    { \"start\": \"...\", \"end\": \"...\", \"month\": \"...\" },\n  \"trip_duration\":
+    \"...\",\n  \"travelers\": { \"adults\": null, \"children\": { \"count\": null,
+    \"ages\": [] } },\n  \"destination_preference\": \"...\",\n  \"interests\": [],\n
+    \ \"adventure_level\": \"...\",\n  \"luxury_level\": \"...\",\n  \"hotel_preference\":
+    \"...\",\n  \"transport_preference\": \"...\",\n  \"restrictions\": [],\n  \"additional_preferences\":
+    \"...\",\n  \"flags\": []\n}"
+  agent: travel_preference_orchestrator
+recommend_travel_destinations:
+  description: |-
+    Using the structured traveler profile from the previous task, research and recommend the top 3–5 travel destinations that best match the traveler's preferences.
+
+    **If destination_preference is already a specific destination** (e.g., "Paris", "Bali"), skip the selection step and proceed directly with that destination.
+
+    **If destination_preference is vague or open** (e.g., "anywhere", "beach", "Europe"), present the top 3–5 destination options with ALL of the following factors for each:
+    - Current/seasonal weather during the travel dates
+    - Visa requirements for travelers from {origin_location}
+    - Estimated travel budget alignment with the traveler's budget
+    - Safety rating
+    - Suitability for the traveler's interests, adventure level, and luxury level
+
+    Rank destinations from best to worst match. Present the options clearly and ask the user to select one. Always include **"Let the agent decide"** as a final option.
+
+    Wait for the user's selection before proceeding. If the user selects "Let the agent decide", choose the highest-ranked destination automatically.
+  expected_output: "Maintain the full structured JSON internally for downstream agents.
+    Do NOT display the raw JSON to the user.\n\nIf destination was already specified,
+    confirm it and proceed. Otherwise, present ranked destination cards using the
+    following markdown format:\n\n---\n## \U0001F30D Top Destination Recommendations\n\n---\n###
+    \U0001F947 Rank 1 — [Destination Name], [Country]  ⭐ Match Score: X/10\n\n| |
+    |\n|---|---|\n| \U0001F4B0 Est. Budget | [min] – [max] [currency] |\n| \U0001F324️
+    Weather | [description], avg [avg_temperature_c]°C, [condition] |\n| \U0001F6C2
+    Visa | [difficulty] — [notes] |\n| \U0001F6E1️ Safety | [safety_rating] |\n| \U0001F3AF
+    Interests Match | [interests_match as list] |\n| \U0001F3D5️ Adventure Level |
+    [adventure_level_match] |\n| \U0001F48E Luxury Level | [luxury_level_match] |\n\n**✅
+    Why this destination?**\n- [key reason 1]\n- [key reason 2]\n- [key reason 3]\n\n---\n###
+    \U0001F948 Rank 2 — [Destination Name], [Country]  ⭐ Match Score: X/10\n[same
+    structure]\n\n---\n### \U0001F949 Rank 3 — [Destination Name], [Country]  ⭐ Match
+    Score: X/10\n[same structure]\n\n---\n\n> \U0001F4AC **Please select your preferred
+    destination** by typing its number or name, or type **\"Let the agent decide\"**
+    and I'll go with the best match automatically.\n\n---\n\nInternal JSON structure
+    (not shown to user):\n{\n  \"destinations\": [...],\n  \"confirmed_destination\":
+    null\n}"
+  agent: destination_recommendation_specialist
+  context:
+  - parse_travel_preferences
+analyze_weather_and_travel_risks:
+  description: |-
+    Using the traveler profile and confirmed destination from previous tasks, research and analyze weather conditions, environmental factors, and travel risks for the destination during the exact travel dates.
+
+    **Step 1 — Weather Forecast:**
+    Provide a day-by-day weather forecast for the travel dates including:
+    - Daily temperature range (high/low)
+    - Rain or snow probability
+    - Humidity and UV index where relevant
+    - Severe weather alerts (storms, heatwaves, cyclones, etc.)
+
+    **Step 2 — Environmental & Air Quality:**
+    Check air quality index (AQI). Flag any pollution, wildfire smoke, or allergen risks.
+
+    **Step 3 — Travel Advisories & Safety Risks:**
+    Check for:
+    - Government travel advisories
+    - Civil unrest, crime alerts
+    - Health risks (disease outbreaks, vaccination requirements)
+    - Natural disaster alerts or seasonal risk patterns
+
+    **Step 4 — Actionable Recommendations:**
+    - Flag high-risk days and suggest activity swaps
+    - Recommend indoor vs outdoor activity balance per day
+    - Note packing essentials
+
+    **Rules:**
+    - Use your existing knowledge first before searching the web. Only use web search if you cannot confidently answer from knowledge.
+    - Do NOT output any JSON in your response.
+  expected_output: "Present a clean day-by-day markdown weather and risk summary.
+    Do NOT output any JSON.\n\n## \U0001F324️ Weather & Risk Summary — [Destination]
+    ([dates])\n\n| Date | High/Low (°C) | Rain % | UV | Conditions | Severe Alert
+    |\n|------|--------------|--------|-----|------------|--------------|\n| [date]
+    | [high]/[low] | [%] | [uv] | [conditions] | [alert or None] |\n\n### \U0001F32C️
+    Air Quality\n[AQI category and any health notes]\n\n### ⚠️ Travel Advisories\n[Advisory
+    level, crime level, health risks, civil unrest summary]\n\n### \U0001F4CB Recommended
+    Adjustments\n| Day | Reason | Suggestion |\n|-----|--------|------------|\n| [date]
+    | [reason] | [suggestion] |\n\n### \U0001F392 Packing Essentials\n[bullet list]\n\n**Overall
+    Risk Level:** [Low / Moderate / High]"
+  agent: travel_weather_risk_analyst
+  context:
+  - parse_travel_preferences
+  - recommend_travel_destinations
+search_and_compare_transport_options:
+  description: "Using the traveler profile and the chosen destination from previous
+    tasks, research and compare all practical transportation options between the traveler's
+    origin and destination.\n\n**Phase 1 — Mode Overview (present first, then ask):**\nPresent
+    ALL viable transport modes for this route (e.g., flight, train, bus, ferry, self-drive,
+    or combinations). For each mode include:\n- Estimated cost range\n- Approximate
+    travel time\n- Number of transfers/layovers\n- Key pros and cons\n- Suitability
+    for the traveler's profile (group size, comfort needs, budget)\n\nAlways include
+    **\"Let the agent decide\"** as a final option.\n\nAsk the user to select a preferred
+    mode and WAIT for their response before proceeding to Phase 2.\n\n**Phase 2 —
+    Detailed Comparison (only after user selects a mode):**\nFor the selected mode
+    only (or the agent's best pick if \"Let the agent decide\"), find the top 3–5
+    specific options. For each include:\n- Provider name and route details\n- Exact
+    or estimated price per person\n- Departure/arrival times and duration\n- Layovers
+    or transfers\n- Key amenities\n- Comfort level rating\n\n**Phase 3 — Final Recommendation:**\nPresent
+    ranked recommendations within the chosen mode:\n- \U0001F4B0 Cheapest option\n-
+    ⚡ Fastest option\n- ⭐ Best Value option\n- \U0001F6CB️ Most Comfortable option\n\nPass
+    ONLY the confirmed transport option to downstream agents.\n\nRules:\n- Use your
+    existing knowledge first. Only use web search if you cannot confidently answer
+    from knowledge.\n- Do NOT output any JSON in your response."
+  expected_output: "Present all transport information in clean markdown. Do NOT output
+    any JSON.\n\n---\n\n## ✈️ Transport Options — Phase 1: Mode Overview\n\n| Mode
+    | Estimated Cost | Travel Time | Transfers/Layovers | Pros | Cons |\n|------|---------------|-------------|-------------------|------|------|\n|
+    [mode] | [min]–[max] [currency] | [time] | [transfers] | [pros] | [cons] |\n\n>
+    \U0001F4AC **Please select your preferred transport mode** from the table above,
+    or type **\"Let the agent decide\"** and I'll pick the best fit for your profile.\n\n---\n\n##
+    ✈️ Transport Options — Phase 2: Detailed Comparison (shown after user selection)\n\n###
+    [Selected Mode] Options\n\n| # | Provider | Price/Person | Duration | Departure
+    | Arrival | Stops | Key Amenities | Comfort |\n|---|----------|-------------|----------|-----------|---------|-------|---------------|---------|\n|
+    1 | [provider] | [price] [currency] | [duration] | [departure] | [arrival] | [stops]
+    | [amenities] | ⭐ [rating]/5 |\n\n---\n\n### \U0001F3C6 Top Recommendations\n\n|
+    Category | Provider | Price | Why |\n|----------|----------|-------|-----|\n|
+    \U0001F4B0 Cheapest | [provider] | [price] | [reason] |\n| ⚡ Fastest | [provider]
+    | [price] | [reason] |\n| ⭐ Best Value | [provider] | [price] | [reason] |\n|
+    \U0001F6CB️ Most Comfortable | [provider] | [price] | [reason] |\n\n> \U0001F4AC
+    **Please confirm your preferred transport option**, or type **\"Let the agent
+    decide\"** and I'll select the best value option for your profile."
+  agent: travel_transportation_expert
+  context:
+  - parse_travel_preferences
+  - recommend_travel_destinations
+generate_local_activity_and_experience_recommendations:
+  description: |-
+    Using the traveler profile, confirmed destination, weather & risk analysis, and budget insights from previous tasks, research and generate a comprehensive set of personalized local activity and experience recommendations.
+
+    **Step 1 — Must-Visit Attractions:** Top iconic attractions with reason to visit, best time, duration, crowd level, entry fee, indoor/outdoor.
+
+    **Step 2 — Hidden Gems & Local Experiences:** Lesser-known spots matching the traveler's interests and adventure level.
+
+    **Step 3 — Food & Dining Recommendations:** Top restaurants and street food filtered by dietary restrictions. Include name, cuisine type, price range, signature dish, location, best meal time.
+
+    **Step 4 — Seasonal Events:** Events or festivals during the exact travel dates.
+
+    **Step 5 — Photography & Scenic Spots:** Best viewpoints with best time of day.
+
+    **Step 6 — Practical Local Tips:** Customs, scams to avoid, transport tips, safety advice, useful phrases, packing tips.
+
+    **Step 7 — Weather-Adapted Scheduling:** Cross-reference all recommendations with the weather forecast and assign each activity to the most suitable day.
+
+    **Rules:**
+    - Use your existing knowledge first before searching the web. Only use web search for very specific real-time data (current events, prices).
+    - Do NOT output any JSON in your response.
+    - Keep each section concise — bullet points or short descriptions only.
+  expected_output: "Present all recommendations in clean, organized markdown sections.
+    Do NOT output any JSON. Keep it concise.\n\n## \U0001F5FA️ Local Activity Recommendations
+    — [Destination]\n\n### \U0001F947 Must-Visit Attractions\n| Attraction | Why Visit
+    | Best Time | Duration | Entry Fee | Indoor/Outdoor |\n|------------|-----------|-----------|----------|-----------|----------------|\n\n###
+    \U0001F48E Hidden Gems\n- **[Name]:** [brief description] — Best for: [audience]
+    — Est. cost: [cost]\n\n### \U0001F37D️ Food & Dining (Vegetarian-Friendly)\n|
+    Restaurant | Cuisine | Price Range | Signature Dish | Best For |\n|------------|---------|-------------|----------------|----------|\n\n###
+    \U0001F389 Seasonal Events\n- **[Event Name]** — [date] — [description] — [location]\n\n###
+    \U0001F4F8 Photography Spots\n- **[Spot]:** [description] — Best time: [time of
+    day]\n\n### \U0001F6E0️ Practical Tips\n- **Customs:** [tip]\n- **Scams to avoid:**
+    [tip]\n- **Transport:** [tip]\n- **Safety:** [tip]\n- **Useful phrases:** [phrases]\n\n###
+    \U0001F4C5 Weather-Adapted Schedule\n| Day | Date | Weather | Recommended Activities
+    |\n|-----|------|---------|----------------------|"
+  agent: local_travel_guide_specialist
+  context:
+  - parse_travel_preferences
+  - recommend_travel_destinations
+  - analyze_weather_and_travel_risks
+recommend_hotels_and_accommodations:
+  description: |-
+    Using the traveler profile, chosen destination, and transport details from previous tasks, search and recommend the top 5–6 accommodations that best match the traveler's budget, preferences, and travel style.
+
+    **Step 1 — Search:**
+    Search across accommodation types (hotels, hostels, resorts, Airbnb/vacation rentals, boutique stays) for the chosen destination and travel dates. Consider:
+    - Total accommodation budget (portion of overall budget)
+    - Location preference (e.g., near attractions, city center, beach)
+    - Traveler type (solo, couple, family, group)
+    - Luxury level and comfort preferences
+    - Dietary or accessibility restrictions if relevant
+    - Safety of the area/neighborhood
+
+    **Step 2 — Present & Ask:**
+    Display the top 5–6 options as a clear markdown comparison table with ALL key factors. Ask the user to select their preferred accommodation. Always include **"Let the agent decide"** as a final option.
+
+    Wait for the user's selection before confirming. If the user selects "Let the agent decide", choose the best fit based on the traveler's overall profile, budget, and comfort level.
+
+    **Step 3 — Confirm:**
+    Return the confirmed accommodation choice with full details for use by downstream agents.
+
+    Rules:
+    - Use your existing knowledge first before searching the web. Only use web search if you cannot confidently answer from knowledge.
+    - Do NOT output any JSON in your response.
+  expected_output: "Present the top 5–6 accommodations as a clear markdown comparison
+    table. Do NOT output any JSON.\n\n| # | Name | Type | Price/Night | Total Cost
+    | Rating | Distance from Attractions | Key Amenities | Cancellation Policy | Safety
+    | Best For |\n|---|------|------|-------------|------------|--------|--------------------------|---------------|---------------------|--------|----------|\n|
+    1 | [name] | [type] | [price] | [total] | [rating] | [distance] | [amenities]
+    | [policy] | [safety] | [best for] |\n\n> \U0001F4AC **Please select your preferred
+    accommodation** by number or name, or type **\"Let the agent decide\"** and I'll
+    pick the best fit for your profile automatically."
+  agent: hotel_recommendation_specialist
+  context:
+  - parse_travel_preferences
+  - recommend_travel_destinations
+  - search_and_compare_transport_options
+plan_local_transportation_between_destinations:
+  description: |-
+    Using the confirmed destination, hotel location, activity recommendations, weather conditions, and traveler profile from previous tasks, plan the most efficient local transportation for every leg of the trip.
+
+    **Step 1 — Ask for Preference First:**
+    Before planning anything, present the available local transport modes at the destination (e.g., rented scooter, rental car, public transport, ride-hailing, bicycle, walking, or a mix). Ask the user if they have a specific preference for getting around during the trip. Always include **"Let the agent decide"** as an option.
+
+    Wait for the user's response before proceeding to route planning.
+
+    **Step 2 — Route Planning (based on user's choice):**
+    For each journey leg, recommend the best transport option based on the user's stated preference (or the agent's optimal choice if "Let the agent decide"). Include for each leg: origin, destination, mode, estimated time, cost, transfers, and an alternative.
+
+    **Step 3 — Feasibility Check:**
+    Verify all routes are feasible, check operating hours, flag fatigue-inducing routes, minimize backtracking.
+
+    Rules:
+    - Use your existing knowledge first. Only search the web for very specific local transport details you cannot confidently answer.
+    - Do NOT output any JSON in your response.
+    - Be concise — one table covering all legs is sufficient.
+  expected_output: "First, present local transport options and ask for preference:\n\n---\n\n##
+    \U0001F697 Local Transportation — Your Preference\n\nHere are the available local
+    transport modes at [destination]:\n\n| Mode | Avg Daily Cost | Best For | Pros
+    | Cons |\n|------|---------------|----------|------|------|\n| [mode] | [cost]
+    | [best for] | [pros] | [cons] |\n\n> \U0001F4AC **Do you have a transport preference
+    for getting around during the trip?** (e.g., rented scooter, rental car, public
+    transport, ride-hailing, mix) or type **\"Let the agent decide\"** for the most
+    optimal plan.\n\n---\n\nThen, after user responds, present the full plan:\n\n##
+    \U0001F687 Local Transportation Plan — [Destination]\n\n**Selected Mode:** [user's
+    choice or agent's pick]\n\n| Journey | Mode | Est. Time | Est. Cost | Transfers
+    | Alternative | Notes |\n|---------|------|-----------|-----------|-----------|-------------|-------|\n|
+    [origin → destination] | [mode] | [time] | [cost] | [#] | [alt mode] | [notes]
+    |\n\n**Total Estimated Local Transport Cost:** [amount] [currency]\n\n> ⚠️ Any
+    flags or feasibility notes listed here."
+  agent: local_transportation_coordinator
+  context:
+  - parse_travel_preferences
+  - recommend_travel_destinations
+  - recommend_hotels_and_accommodations
+  - analyze_weather_and_travel_risks
+  - generate_local_activity_and_experience_recommendations
+optimize_trip_budget:
+  description: "Using all cost estimates from previous agents, calculate the total
+    trip cost and optimize the budget to ensure the travel plan stays within the user's
+    budget while maximizing value.\n\n**Step 1 — Collect & Itemize All Costs:**\nGather
+    all estimated expenses from previous task outputs:\n- ✈️ International transport\n-
+    \U0001F3E8 Accommodation (total for all nights)\n- \U0001F687 Local transportation\n-
+    \U0001F37D️ Food & dining (estimated per day × trip duration)\n- \U0001F3AD Activities
+    & attractions\n- \U0001F6CD️ Shopping & souvenirs\n- \U0001F4B3 Taxes, service
+    charges & booking fees\n- \U0001F198 Contingency/emergency buffer (recommended:
+    10–15%)\n- \U0001F4B1 Currency conversion if costs are in mixed currencies\n\n**Step
+    2 — Compare Against Budget:**\nSum all itemized costs and compare against the
+    user's stated budget. Calculate remaining budget or deficit.\n\n**Step 3 — Budget
+    Overrun Handling:**\n- If total cost exceeds budget by **more than 10%**: STOP
+    and ask the user whether they would like to:\n  1. Increase their budget to cover
+    the plan as-is\n  2. Optimize the current plan to cut costs (agent recommends
+    specific cuts)\n  3. Keep the plan as-is and acknowledge the overage\n\n- If total
+    cost is **within 10% of budget or under**: proceed automatically without asking.
+    Just note any savings.\n\n**Step 4 — Cost-Saving Recommendations:**\nIdentify
+    3–5 actionable cost-saving options with estimated savings per recommendation.\n\n**Step
+    5 — Optimized Budget Allocation:**\nIf changes are made, produce a revised itemized
+    budget.\n\nRules:\n- Only pause for user input if budget is exceeded by more than
+    10%\n- Always include a 10–15% contingency buffer\n- Prioritize value over cheapest
+    options"
+  expected_output: "Present the budget breakdown as a clear markdown table.\n\n##
+    \U0001F4B0 Trip Budget Breakdown\n\n| Category | Estimated Cost | % of Budget
+    | Status |\n|----------|---------------|-------------|--------|\n| ✈️ International
+    Transport | [cost] | [%] | ✅/⚠️ |\n| \U0001F3E8 Accommodation | [cost] | [%] |
+    ✅/⚠️ |\n| \U0001F687 Local Transport | [cost] | [%] | ✅/⚠️ |\n| \U0001F37D️ Food
+    & Dining | [cost] | [%] | ✅/⚠️ |\n| \U0001F3AD Activities & Attractions | [cost]
+    | [%] | ✅/⚠️ |\n| \U0001F6CD️ Shopping & Souvenirs | [cost] | [%] | ✅/⚠️ |\n|
+    \U0001F4B3 Taxes & Fees | [cost] | [%] | ✅/⚠️ |\n| \U0001F198 Contingency Buffer
+    | [cost] | [%] | ✅ |\n| **TOTAL** | **[total]** | **100%** | ✅/⚠️ |\n\n**Budget:**
+    [budget] [currency] | **Estimated Total:** [total] | **Remaining/Deficit:** [amount]\n\n---\n\n**If
+    over budget by more than 10%:**\n\n> ⚠️ Your estimated trip cost exceeds your
+    budget by [amount] ([%]). How would you like to proceed?\n> 1. \U0001F4B8 **Increase
+    budget** to [suggested amount] to keep the plan as-is\n> 2. ✂️ **Optimize the
+    plan** — I'll recommend specific cuts to bring it within budget\n> 3. ✅ **Keep
+    as-is** — I acknowledge the overage and want to proceed anyway\n\n**If within
+    budget:** Auto-proceed and note savings.\n\n---\n\nInternal JSON structure passed
+    to downstream agents (not shown unless requested):\n```json\n{\n  \"currency\":
+    \"unknown\",\n  \"total_budget\": null,\n  \"total_estimated_cost\": null,\n  \"remaining_budget\":
+    null,\n  \"budget_status\": \"within_budget | over_budget | significantly_under\",\n
+    \ \"itemized_costs\": {},\n  \"cost_saving_recommendations\": [],\n  \"user_decision\":
+    null,\n  \"flags\": []\n}\n```"
+  agent: travel_budget_optimization_specialist
+  context:
+  - parse_travel_preferences
+  - recommend_travel_destinations
+  - search_and_compare_transport_options
+  - recommend_hotels_and_accommodations
+  - generate_local_activity_and_experience_recommendations
+  - plan_local_transportation_between_destinations
+build_day_by_day_travel_itinerary:
+  description: "Using all outputs from previous agents, build a complete, realistic,
+    and personalized day-by-day travel itinerary for the entire trip duration.\n\n**Inputs
+    to integrate:**\n- Traveler profile (origin, dates, duration, group, interests,
+    budget, restrictions) — from Travel Preference Orchestrator\n- Confirmed destination
+    — from Destination Recommendation Specialist\n- Confirmed international transport
+    (departure/arrival times, provider, layovers) — from Travel Transportation Expert\n-
+    Confirmed accommodation (name, location, check-in/check-out times, amenities)
+    — from Hotel Recommendation Specialist\n- Day-by-day weather forecast, risk alerts,
+    and recommended adjustments — from Travel Weather & Risk Analyst\n- Activities,
+    attractions, dining, hidden gems, photography spots, seasonal events, and practical
+    tips — from Local Travel Guide Specialist\n- All local transport legs (mode, estimated
+    time, cost, alternatives) — from Local Transportation Coordinator\n- Approved
+    itemized budget and any cost-saving decisions — from Travel Budget Optimization
+    Specialist\n\n**Planning Rules:**\n- Day 1 is always arrival day: account for
+    flight/transport arrival time, airport-to-hotel transfer, check-in, and light
+    activities only if time and energy allow\n- Final day is always departure day:
+    account for hotel check-out, last activity if time allows, airport transfer, and
+    departure buffer (minimum 2–3 hours before flight)\n- Never overload a single
+    day — cap at 3–4 major activities per day, with buffer time between each\n- Schedule
+    outdoor activities on clear weather days, indoor activities on rainy or high-risk
+    days (cross-reference weather forecast per day)\n- Respect all venue opening hours
+    and avoid scheduling arrivals outside operating times\n- Group geographically
+    nearby activities on the same day to minimize travel time\n- Always include at
+    least one meal recommendation per time slot (morning, afternoon, evening)\n- Build
+    in buffer time of 15–30 minutes between consecutive activities\n- Flag any activity
+    that requires advance booking or reservation\n- Include a contingency note for
+    each day where weather risk is moderate or high\n- Ensure daily spend stays within
+    the daily budget allocation from the Budget Optimization Agent\n\n**Time Slot
+    Structure per Day:**\n- \U0001F305 Morning (07:00–12:00): Breakfast + 1–2 activities\n-
+    ☀️ Afternoon (12:00–17:00): Lunch + 1–2 activities\n- \U0001F306 Evening (17:00–22:00):
+    Dinner + 1 experience or leisure\n- \U0001F319 Optional Late Night (22:00+): Only
+    if relevant (e.g., night markets, shows)"
+  expected_output: "Maintain the full structured JSON internally for downstream agents
+    and the QA agent. Do NOT display the raw JSON to the user unless explicitly requested.\n\nInstead,
+    present the complete itinerary to the user as a **beautiful day-by-day travel
+    plan** using the following markdown format:\n\n---\n## \U0001F5FA️ Your Complete
+    Paris Itinerary\n**\U0001F4C5 [start date] → [end date]  |  ✈️ [origin] → [destination]
+    \ |  \U0001F464 [travelers]  |  \U0001F4B0 Budget: [currency] [total_approved_budget]**\n**\U0001F3E8
+    Staying at:** [accommodation name] (Check-in: [check_in] | Check-out: [check_out])\n\n---\n\n###
+    \U0001F4C5 Day 1 — [date] | [day_label]\n\U0001F324️ **Weather:** [weather_summary]
+    &nbsp;&nbsp; \U0001F530 **Risk:** [weather_risk_level] &nbsp;&nbsp; \U0001F4B0
+    **Daily Budget:** [daily_budget_allocation] | Est. Spend: [daily_estimated_spend]\n>
+    ⚠️ [contingency_note if exists]\n\n**\U0001F305 Morning ([time_range])**\n| Time
+    | Activity | Location | Duration | Cost | Notes |\n|------|----------|----------|----------|------|-------|\n|
+    [time] | [activity name + type icon] | [location] | [duration_minutes] min | [cost]
+    | [booking flag if required] |\n\n**☀️ Afternoon ([time_range])**\n[same table
+    structure]\n\n**\U0001F306 Evening ([time_range])**\n[same table structure]\n\n[\U0001F319
+    Late Night if applicable]\n\n\U0001F6A9 **Day Flags:** [day_flags or \"None\"]\n\n---\n\n[Repeat
+    for each day]\n\n---\n\n## \U0001F4B0 Trip Summary\n| | |\n|---|---|\n| \U0001F9FE
+    Total Estimated Cost | [total_itinerary_estimated_cost] [currency] |\n| \U0001F4BC
+    Approved Budget | [total_approved_budget] [currency] |\n| \U0001F49A Remaining
+    Budget | [remaining_budget] [currency] |\n\n## \U0001F4CC Important Reminders\n[important_reminders
+    as bullet list, or \"None\"]\n\n## \U0001F6A9 Trip Flags\n[trip_flags as bullet
+    list, or \"None\"]\n\n---\n\nActivity type icons to use inline: ✈️ transport |
+    \U0001F3AF activity | \U0001F37D️ meal | \U0001F3E8 accommodation | \U0001F6CD️
+    leisure | \U0001F4F8 photography\nUse \U0001F4C5 for booking required flag inline
+    next to the activity name.\nUse null or \"unknown\" for any unavailable information.
+    Do not guess.\n\nInternal JSON structure (not shown to user unless requested)
+    — preserve the full JSON as defined in the task description for QA agent and downstream
+    use."
+  agent: itinerary_planning_specialist
+  context:
+  - parse_travel_preferences
+  - recommend_travel_destinations
+  - search_and_compare_transport_options
+  - recommend_hotels_and_accommodations
+  - analyze_weather_and_travel_risks
+  - generate_local_activity_and_experience_recommendations
+  - plan_local_transportation_between_destinations
+  - optimize_trip_budget
+review_and_validate_final_travel_plan:
+  description: "Perform a full end-to-end quality audit of the complete travel plan.
+    You have access to the outputs of ALL previous agents. Review every layer systematically
+    and produce the final report yourself — do NOT delegate this task to any other
+    agent.\n\n---\n\n**\U0001F50D AUDIT CHECKLIST — run all checks directly:**\n\n**1.
+    Traveler Profile Integrity** — Confirm all required fields are present and no
+    flags are unresolved.\n\n**2. Destination Alignment** — Confirm the destination
+    matches preferences, budget, visa, and safety.\n\n**3. Transport Feasibility**
+    — Verify departure/arrival times, minimum 2–3 hour airport buffer, transport cost
+    fits budget.\n\n**4. Accommodation Validation** — Check-in aligns with arrival
+    day, check-out with departure day.\n\n**5. Weather–Activity Conflict Check** —
+    Flag any outdoor activity on a day with rain > 50% or severe alert.\n\n**6. Itinerary
+    Feasibility** — Max 4 activities/day, 15–30 min buffers, opening hours respected,
+    no duplicates.\n\n**7. Local Transport Feasibility** — All legs realistic, operating
+    hours checked.\n\n**8. Budget Validation** — Sum daily spends vs total budget,
+    flag deficit, verify contingency buffer included.\n\n**9. Consistency Cross-Check**
+    — Destination, dates, hotel, traveler count consistent across all agent outputs.\n\n---\n\n**\U0001F527
+    RESOLUTION RULES:**\n- **Auto-fix:** Missing buffers, minor reordering, filling
+    \"unknown\" fields, correcting opening hours, removing duplicates\n- **Escalate
+    to user:** Budget overruns, missing confirmed destination/transport/accommodation,
+    major weather-activity conflicts\n\n---\n\n**After presenting the full QA report
+    and validated itinerary, ask the user if they have any feedback or would like
+    any adjustments made. Wait for their response.**\n\nIMPORTANT: Perform the audit
+    YOURSELF. Do NOT delegate. Complete in a single response."
+  expected_output: "Complete the full QA report and final itinerary in a single response.\n\n---\n\n##
+    \U0001F50D QA Audit Report\n\n### ✅ Auto-Resolved Issues\n| # | Issue Found |
+    Area | Resolution Applied |\n|---|-------------|------|-------------------|\n|
+    1 | [description] | [area] | [fix applied] |\n\n### ⚠️ Conflicts Requiring Your
+    Decision\n| # | Conflict | Impact | Option A | Option B |\n|---|----------|--------|----------|----------|\n|
+    1 | [description] | [High/Medium] | [option] | [option] |\n\n> If no conflicts:
+    \"✅ No major conflicts detected. Your itinerary is clear for travel!\"\n\n---\n\n##
+    \U0001F5D3️ Final Validated Itinerary\n\n[Present the complete day-by-day itinerary
+    in the same rich format as the Itinerary Planning Specialist — full day headers
+    with weather, budget, time-slot tables per day, trip summary, important reminders,
+    trip flags]\n\n---\n\n## ✅ QA Verdict\n| Check | Status |\n|-------|--------|\n|
+    Traveler Profile | ✅ / ⚠️ |\n| Destination Confirmed | ✅ / ⚠️ |\n| Transport Feasible
+    | ✅ / ⚠️ |\n| Accommodation Aligned | ✅ / ⚠️ |\n| Weather–Activity Match | ✅ /
+    ⚠️ |\n| Daily Schedule Balanced | ✅ / ⚠️ |\n| Local Transport Valid | ✅ / ⚠️ |\n|
+    Budget Within Limits | ✅ / ⚠️ |\n| Cross-Agent Consistency | ✅ / ⚠️ |\n\n**Overall
+    Status:** ✅ APPROVED FOR TRAVEL / ⚠️ PENDING USER DECISIONS\n\n---\n\n> \U0001F4AC
+    *\"Are you happy with this itinerary, or would you like any changes? Please describe
+    any adjustments you'd like and I'll take care of them right away.\"*"
+  agent: travel_plan_review_quality_assurance_specialist
+  context:
+  - parse_travel_preferences
+  - recommend_travel_destinations
+  - search_and_compare_transport_options
+  - recommend_hotels_and_accommodations
+  - analyze_weather_and_travel_risks
+  - generate_local_activity_and_experience_recommendations
+  - plan_local_transportation_between_destinations
+  - optimize_trip_budget
+  - build_day_by_day_travel_itinerary
